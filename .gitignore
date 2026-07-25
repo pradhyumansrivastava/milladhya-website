@@ -1,0 +1,48 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# local env files
+.env*.local
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# Misc
+.DS_Store
+*.log
+.eslintcache
+.cursor/
+.gemini/
+build-output.txt
+next-lint-output.txt
+lint_output.log
+extracted_data_utf8.txt
+build-output.txt
+*.jpeg
+*.png
+*.jpg
+*.pdf
+!public/images/*
+!public/documents/*

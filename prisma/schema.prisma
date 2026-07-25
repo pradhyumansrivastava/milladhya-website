@@ -1,0 +1,408 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =====================
+// USER & AUTH
+// =====================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          UserRole  @default(CUSTOMER)
+  phone         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  orders        Order[]
+  cart          Cart?
+  subscriptions Subscription[]
+  addresses     Address[]
+  reviews       Review[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  SUPER_ADMIN
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// =====================
+// ADDRESS
+// =====================
+
+model Address {
+  id         String  @id @default(cuid())
+  userId     String
+  label      String  @default("Home")
+  street     String
+  city       String
+  state      String
+  pincode    String
+  country    String  @default("India")
+  isDefault  Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@map("addresses")
+}
+
+// =====================
+// PRODUCTS
+// =====================
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  image       String?
+  createdAt   DateTime  @default(now())
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id              String        @id @default(cuid())
+  name            String
+  slug            String        @unique
+  description     String        @db.Text
+  shortDescription String?
+  price           Float
+  comparePrice    Float?
+  images          String[]
+  categoryId      String?
+  sku             String?       @unique
+  stock           Int           @default(0)
+  weight          Float?        // in grams
+  isActive        Boolean       @default(true)
+  isFeatured      Boolean       @default(false)
+  isSubscribable  Boolean       @default(true)
+  subscriptionDiscount Float?   // percentage discount for subscribers
+  tags            String[]
+  nutritionFacts  Json?
+  benefits        String[]
+  ingredients     String?       @db.Text
+  howToUse        String?       @db.Text
+  shelfLife       String?
+  certifications  String[]
+  metaTitle       String?
+  metaDescription String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  category      Category?      @relation(fields: [categoryId], references: [id])
+  orderItems    OrderItem[]
+  cartItems     CartItem[]
+  subscriptionItems SubscriptionItem[]
+  reviews       Review[]
+
+  @@map("products")
+}
+
+// =====================
+// REVIEWS
+// =====================
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  rating    Int      // 1-5
+  title     String?
+  body      String?  @db.Text
+  isVerified Boolean @default(false)
+  isPublished Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+// =====================
+// CART
+// =====================
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id         String   @id @default(cuid())
+  cartId     String
+  productId  String
+  quantity   Int      @default(1)
+  isSubscription Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("cart_items")
+}
+
+// =====================
+// ORDERS
+// =====================
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique
+  userId          String
+  addressId       String?
+  status          OrderStatus @default(PENDING)
+  paymentStatus   PaymentStatus @default(PENDING)
+  paymentMethod   String?
+  paymentId       String?     // Razorpay payment ID
+  razorpayOrderId String?
+  subtotal        Float
+  discount        Float       @default(0)
+  shipping        Float       @default(0)
+  tax             Float       @default(0)
+  total           Float
+  notes           String?     @db.Text
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user     User        @relation(fields: [userId], references: [id])
+  address  Address?    @relation(fields: [addressId], references: [id])
+  items    OrderItem[]
+
+  @@map("orders")
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model OrderItem {
+  id         String  @id @default(cuid())
+  orderId    String
+  productId  String
+  quantity   Int
+  price      Float   // price at time of purchase
+  total      Float
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+// =====================
+// SUBSCRIPTIONS
+// =====================
+
+model Subscription {
+  id              String            @id @default(cuid())
+  userId          String
+  status          SubscriptionStatus @default(ACTIVE)
+  frequency       SubscriptionFrequency @default(MONTHLY)
+  nextDelivery    DateTime?
+  pausedUntil     DateTime?
+  stripeSubId     String?           // for future Stripe integration
+  razorpaySubId   String?
+  discount        Float             @default(10) // 10% default
+  totalDeliveries Int               @default(0)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items SubscriptionItem[]
+
+  @@map("subscriptions")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum SubscriptionFrequency {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+model SubscriptionItem {
+  id             String   @id @default(cuid())
+  subscriptionId String
+  productId      String
+  quantity       Int      @default(1)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id])
+
+  @@map("subscription_items")
+}
+
+// =====================
+// BLOG / CMS
+// =====================
+
+model BlogPost {
+  id              String     @id @default(cuid())
+  title           String
+  slug            String     @unique
+  excerpt         String?    @db.Text
+  content         String     @db.Text
+  coverImage      String?
+  author          String     @default("Milladhya Team")
+  tags            String[]
+  category        String?
+  isPublished     Boolean    @default(false)
+  publishedAt     DateTime?
+  metaTitle       String?
+  metaDescription String?
+  readTime        Int?       // in minutes
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@map("blog_posts")
+}
+
+model CmsSection {
+  id        String   @id @default(cuid())
+  key       String   @unique  // e.g. "hero_title", "hero_subtitle"
+  value     String   @db.Text
+  type      String   @default("text") // text, image, json
+  page      String   // home, about, etc.
+  updatedAt DateTime @updatedAt
+
+  @@map("cms_sections")
+}
+
+// =====================
+// CONTACT
+// =====================
+
+model ContactInquiry {
+  id          String          @id @default(cuid())
+  name        String
+  email       String
+  phone       String?
+  subject     String
+  message     String          @db.Text
+  type        InquiryType     @default(GENERAL)
+  isRead      Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+
+  @@map("contact_inquiries")
+}
+
+enum InquiryType {
+  GENERAL
+  DISTRIBUTOR
+  WHOLESALE
+  PRESS
+  SUPPORT
+}
+
+// =====================
+// PROMO CODES
+// =====================
+
+model PromoCode {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  type        PromoType @default(PERCENTAGE)
+  value       Float     // percentage or flat amount
+  minOrder    Float?
+  maxUses     Int?
+  usedCount   Int       @default(0)
+  isActive    Boolean   @default(true)
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@map("promo_codes")
+}
+
+enum PromoType {
+  PERCENTAGE
+  FLAT
+}
